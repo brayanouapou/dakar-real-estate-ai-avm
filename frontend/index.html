@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DakarImmo AI — Estimation &amp; Observatoire Immobilier</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600&family=Lato:wght@400;700&family=Roboto+Condensed:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Barre de navigation supérieure -->
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="#hero" class="brand">
+        <span class="brand-mark">D</span>
+        <span>Dakar<em>Immo</em> AI</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#hero">Estimer un bien</a>
+        <a href="#observatoire">Prix par quartier</a>
+        <a href="#audit">Vérifier une annonce</a>
+        <a href="#conseiller">Conseiller IA</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-controls">
+        <select id="llm-provider" title="Moteur IA">
+          <option value="auto">IA : Auto (Gemini → Groq)</option>
+          <option value="gemini">Gemini</option>
+          <option value="groq">Groq (Llama 3.3)</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero immersif pleine largeur façon Manda -->
+  <section id="hero" class="hero">
+    <div class="hero-inner">
+      <span class="hero-badge">Estimation locative à Dakar</span>
+      <h1>Estimez le <em>juste loyer</em> d'un bien à Dakar</h1>
+      <p class="hero-subtitle">
+        Évaluez un logement en trois étapes, comparez-le aux repères de son quartier et obtenez l'avis de notre assistant.
+      </p>
+
+      <div class="trust-pills">
+        <span>● <strong id="pill-total">4 377</strong> loyers analysés</span>
+        <span>● <strong>30+</strong> quartiers couverts</span>
+        <span>● Analyse <strong>ML + IA</strong></span>
+      </div>
+
+      <!-- Carte Wizard intégrée dans le hero -->
+      <div class="wizard-card">
+        <div class="wizard-steps">
+          <span class="step-pill active" data-step-dot="1">1. Quartier</span>
+          <span class="step-pill" data-step-dot="2">2. Logement</span>
+          <span class="step-pill" data-step-dot="3">3. Équipements</span>
+        </div>
+
+        <div id="step-1" class="wizard-step active">
+          <label for="quartier-select">Dans quel quartier de Dakar se situe le bien ?</label>
+          <select id="quartier-select" class="input-control hero-input">
+            <option value="">Choisir un quartier (ex. Ouakam, Mermoz, Almadies...)</option>
+          </select>
+          <div class="wizard-actions">
+            <button type="button" id="btn-to-step-2" class="btn-primary">Suivant →</button>
+          </div>
+        </div>
+
+        <div id="step-2" class="wizard-step">
+          <div class="grid-2">
+            <div>
+              <label for="type-bien">Type de bien</label>
+              <select id="type-bien" class="input-control hero-input">
+                <option value="Appartement">Appartement</option>
+                <option value="Studio">Studio / Mini-studio</option>
+                <option value="Villa">Villa</option>
+              </select>
+            </div>
+            <div>
+              <label for="nb-pieces">Nombre de pièces</label>
+              <input id="nb-pieces" type="number" min="1" max="10" value="2" class="input-control hero-input" />
+            </div>
+            <div>
+              <label for="nb-bains">Salles de bain / douches</label>
+              <input id="nb-bains" type="number" min="1" max="8" value="1" class="input-control hero-input" />
+            </div>
+            <div>
+              <label for="is-meuble">Ameublement</label>
+              <select id="is-meuble" class="input-control hero-input">
+                <option value="0">Non meublé (vide)</option>
+                <option value="1">Meublé</option>
+              </select>
+            </div>
+          </div>
+          <div class="wizard-actions between">
+            <button type="button" id="btn-back-1" class="btn-ghost-dark">← Précédent</button>
+            <button type="button" id="btn-to-step-3" class="btn-primary">Suivant →</button>
+          </div>
+        </div>
+
+        <div id="step-3" class="wizard-step">
+          <label>Équipements &amp; standing</label>
+          <div class="toggle-grid">
+            <label class="toggle-item hero-toggle"><input type="checkbox" id="eq-parking" /><span>Parking</span></label>
+            <label class="toggle-item hero-toggle"><input type="checkbox" id="eq-securite" /><span>Sécurité H24</span></label>
+            <label class="toggle-item hero-toggle"><input type="checkbox" id="eq-groupe" /><span>Groupe élec.</span></label>
+            <label class="toggle-item hero-toggle"><input type="checkbox" id="eq-ascenseur" /><span>Ascenseur</span></label>
+            <label class="toggle-item hero-toggle"><input type="checkbox" id="eq-piscine" /><span>Piscine</span></label>
+            <label class="toggle-item hero-toggle"><input type="checkbox" id="eq-mer" /><span>Vue mer</span></label>
+          </div>
+          <div class="wizard-actions between">
+            <button type="button" id="btn-back-2" class="btn-ghost-dark">← Précédent</button>
+            <button type="button" id="btn-estimate" class="btn-primary">Voir mon estimation</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Résultat détaillé + Éclairage IA -->
+  <section id="result-section" class="section hidden">
+    <div class="container">
+      <div class="result-grid">
+        <div class="panel">
+          <span class="tag-copper">Estimation détaillée</span>
+          <h2 id="res-quartier-title">Ouakam</h2>
+          <div class="price-display">
+            <span id="res-prix">—</span> <small>FCFA / mois</small>
+          </div>
+
+          <!-- Cartes de métriques clés autour de l'estimation -->
+          <div class="detail-cards">
+            <div class="detail-mini">
+              <small>Médiane du quartier</small>
+              <strong id="res-med-card">—</strong>
+            </div>
+            <div class="detail-mini">
+              <small>Fourchette basse</small>
+              <strong id="res-low-card">—</strong>
+            </div>
+            <div class="detail-mini">
+              <small>Fourchette haute</small>
+              <strong id="res-high-card">—</strong>
+            </div>
+          </div>
+
+          <div class="meter-box">
+            <div class="meter-labels">
+              <span>Positionnement par rapport à la médiane</span>
+              <span id="res-median-label">Médiane : —</span>
+            </div>
+            <div class="meter-track">
+              <div id="res-meter-fill" class="meter-fill" style="width: 50%;"></div>
+            </div>
+            <p id="res-diff-text" class="diff-caption"></p>
+          </div>
+        </div>
+
+        <div class="panel ai-panel">
+          <div class="ai-header">
+            <span class="tag-navy">Avis express du Conseiller IA</span>
+            <button type="button" id="btn-explain-ai" class="btn-sm">Actualiser</button>
+          </div>
+          <p id="res-ai-text" class="ai-body">
+            Synthèse en cours de chargement...
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Baromètre & Exemples concrets -->
+  <section id="marche" class="section">
+    <div class="container">
+      <div class="section-head">
+        <h2>Repères du marché dakarois</h2>
+        <p>Indicateurs consolidés sur les offres locatives à Dakar</p>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <span class="kpi-label">Loyer médian Dakar</span>
+          <div id="kpi-median" class="kpi-value">—</div>
+          <small id="kpi-count" class="kpi-sub"></small>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Prime au meublé</span>
+          <div id="kpi-meuble-pct" class="kpi-value">—</div>
+          <small id="kpi-meuble-med" class="kpi-sub"></small>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Quartier le plus actif</span>
+          <div id="kpi-top-q" class="kpi-value">—</div>
+          <small id="kpi-top-cnt" class="kpi-sub"></small>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">Budget ≤ 300 000 F</span>
+          <div id="kpi-accessible" class="kpi-value">—</div>
+          <small class="kpi-sub">Part des offres accessibles</small>
+        </div>
+      </div>
+
+      <h3 class="sub-heading">Exemples d'estimations types à Dakar</h3>
+      <div id="examples-grid" class="examples-grid"></div>
+    </div>
+  </section>
+
+  <!-- Observatoire & Carte côte à côte -->
+  <section id="observatoire" class="section section-cream">
+    <div class="container">
+      <div class="section-head-flex">
+        <div>
+          <h2>Prix des loyers par quartier à Dakar</h2>
+          <p>Cliquez sur un quartier dans le tableau ou sur la carte pour explorer les repères locaux</p>
+        </div>
+        <div class="legend-bar">
+          <span class="legend-dot teal"></span> &lt; 400 000 F
+          <span class="legend-dot copper"></span> 400 000 – 750 000 F
+          <span class="legend-dot navy"></span> ≥ 750 000 F
+        </div>
+      </div>
+
+      <div class="observatory-grid">
+        <div class="panel table-panel">
+          <div class="table-controls">
+            <input id="table-search" type="text" placeholder="Rechercher un quartier..." class="input-control" />
+            <select id="segment-filter" class="input-control">
+              <option value="all">Tous les segments</option>
+              <option value="low">Accessible (&lt; 400 000 F)</option>
+              <option value="mid">Intermédiaire (400k – 750k F)</option>
+              <option value="high">Haut standing (≥ 750 000 F)</option>
+            </select>
+          </div>
+          <div class="table-scroll">
+            <table class="market-table">
+              <thead>
+                <tr>
+                  <th>Quartier</th>
+                  <th>Loyer médian</th>
+                  <th>Offres</th>
+                </tr>
+              </thead>
+              <tbody id="quartiers-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel map-panel">
+          <div id="dakar-map"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Vérifier une annonce -->
+  <section id="audit" class="section">
+    <div class="container">
+      <div class="section-head">
+        <h2>Vérifier le prix d'une annonce</h2>
+        <p>Collez un lien d'annonce (Expat-Dakar, CoinAfrique...) ou le texte d'une annonce WhatsApp</p>
+      </div>
+
+      <div class="steps-trio">
+        <div class="trio-item">
+          <span class="trio-num">01 • EXTRACTION IA</span>
+          <strong>Lecture des critères</strong>
+          <p>Détection automatique du quartier, des pièces et du standing.</p>
+        </div>
+        <div class="trio-item">
+          <span class="trio-num">02 • ÉVALUATION</span>
+          <strong>Comparaison au marché</strong>
+          <p>Confrontation entre le loyer affiché et l'estimation locale.</p>
+        </div>
+        <div class="trio-item">
+          <span class="trio-num">03 • CONSEIL TERRAIN</span>
+          <strong>Vigilance &amp; négociation</strong>
+          <p>Points clés à vérifier et argumentaire pour discuter le loyer.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="audit-bar">
+          <input id="audit-url" type="url" placeholder="https://www.expat-dakar.com/annonce/... ou lien CoinAfrique" class="input-control" />
+          <button type="button" id="btn-sample-ad" class="btn-ghost">Exemple d'annonce</button>
+          <button type="button" id="btn-audit" class="btn-primary">Analyser l'annonce</button>
+        </div>
+        <textarea id="audit-text" rows="3" placeholder="Ou collez ici directement la description complète de l'annonce..." class="input-control mt-12"></textarea>
+
+        <div id="audit-result" class="audit-result hidden">
+          <div class="audit-verdict-banner">
+            <span id="aud-badge" class="tag-copper">Analyse terminée</span>
+            <span id="aud-delta-text" class="muted"></span>
+          </div>
+          <div class="audit-metrics">
+            <div><small>Quartier détecté</small><strong id="aud-q">—</strong></div>
+            <div><small>Estimation marché</small><strong id="aud-est">—</strong></div>
+            <div><small>Prix affiché</small><strong id="aud-ask">—</strong></div>
+          </div>
+          <div id="aud-verdict" class="ai-body"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Simulateur d'impact & Conseiller IA -->
+  <section id="conseiller" class="section section-cream">
+    <div class="container">
+      <div class="section-head">
+        <h2>Simulateur d'impact &amp; Conseiller IA</h2>
+        <p>Testez l'effet des critères sur un quartier et échangez avec l'assistant sur le marché dakarois</p>
+      </div>
+
+      <div class="advisor-grid">
+        <div class="panel">
+          <h3>Simulateur de scénario</h3>
+          <p class="muted" style="font-size:13px;margin-top:4px;">Comparez l'impact de l'ameublement ou du standing sur un quartier.</p>
+          <div class="grid-2 mt-12">
+            <div>
+              <label for="sim-quartier">Quartier</label>
+              <select id="sim-quartier" class="input-control"></select>
+            </div>
+            <div>
+              <label for="sim-pieces">Pièces</label>
+              <input id="sim-pieces" type="number" min="1" max="10" value="2" class="input-control" />
+            </div>
+          </div>
+          <div class="toggle-grid" style="grid-template-columns:1fr 1fr;">
+            <label class="toggle-item"><input type="checkbox" id="sim-meuble" /><span>Meublé</span></label>
+            <label class="toggle-item"><input type="checkbox" id="sim-standing" /><span>Standing (groupe/sécurité)</span></label>
+          </div>
+          <button type="button" id="btn-sim-run" class="btn-ghost mt-12">Simuler ce scénario</button>
+          <div id="sim-output" class="sim-output"></div>
+        </div>
+
+        <div class="panel chat-panel">
+          <div class="chat-top">
+            <h3>Discuter avec le conseiller</h3>
+            <button type="button" id="btn-clear-chat" class="btn-sm">Effacer</button>
+          </div>
+          <div class="quick-chips">
+            <button type="button" class="chip" data-q="Avec un budget de 200 000 à 350 000 FCFA, quels quartiers viser à Dakar ?">Quartiers 200k – 350k</button>
+            <button type="button" class="chip" data-q="Quelle différence entre mini-studio, studio et appartement sur le terrain à Dakar ?">Mini-studio vs Studio</button>
+            <button type="button" class="chip" data-q="Quels points vérifier avant de signer un bail à Dakar ?">Conseils avant visite</button>
+          </div>
+          <div id="chat-messages" class="chat-messages">
+            <div class="msg bot">
+              Bonjour ! Posez-moi vos questions sur les quartiers, typologies locales ou loyers à Dakar.
+            </div>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" type="text" placeholder="Ex. : Quel budget prévoir pour un 3 pièces à Mermoz ?" class="input-control" required />
+            <button type="submit" class="btn-primary">Envoyer</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" class="section">
+    <div class="container narrow">
+      <div class="section-head">
+        <h2>Questions fréquentes</h2>
+        <p>Comprendre les spécificités du marché locatif dakarois</p>
+      </div>
+
+      <details class="faq-item" open>
+        <summary>Quelle différence entre mini-studio, studio et appartement sur le terrain à Dakar ?</summary>
+        <p>Sur le terrain, un <strong>mini-studio</strong> désigne souvent une chambre avec douche (et parfois coin cuisine), un <strong>studio</strong> inclut généralement chambre + salon + cuisine + douche, tandis qu'un <strong>appartement</strong> correspond plutôt à deux chambres ou plus avec salon et cuisine.</p>
+      </details>
+
+      <details class="faq-item">
+        <summary>Comment fonctionne l'articulation entre l'estimation chiffrée et l'assistant IA ?</summary>
+        <p>L'estimation mensuelle est calculée par un modèle prédictif entraîné sur les données collectées à Dakar. L'assistant IA s'appuie ensuite sur cette estimation et sur les repères du quartier pour expliquer le positionnement et les points de vigilance terrain.</p>
+      </details>
+
+      <details class="faq-item">
+        <summary>Pourquoi le loyer estimé peut-il varier selon les finitions ?</summary>
+        <p>Deux biens d'un même quartier et de même taille peuvent afficher des écarts selon la qualité des finitions, l'étage, la pression d'eau, la présence d'un groupe électrogène ou la marge de négociation directe.</p>
+      </details>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span><strong>DakarImmo AI</strong> — Estimation &amp; Observatoire Locatif</span>
+      <span class="muted">Marché locatif de Dakar • OpenStreetMap</span>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

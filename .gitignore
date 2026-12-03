@@ -1,15 +1,21 @@
-__pycache__/
-*.pyc
-.DS_Store
-.venv/
-venv/
-mlruns/
-.pytest_cache/
+# Fichiers chats WhatsApp sensibles (données personnelles / numéros)
+data/raw/_chat*.txt
+data/raw/*_chat*.txt
 
-# Caches et sessions
-data/raw/fb_session_data/
-mlflow.db
-mlruns/
-*.pyc
+# Secrets & variables d'environnement
+.env
+.env.*
+
+# Cache Python & systèmes
 __pycache__/
-.ipynb_checkpoints/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.DS_Store
+
+# Environnements virtuels & MLflow local si tu ne veux pas pousser les runs
+venv/
+.venv/
+mlruns/
+mlflow.db
