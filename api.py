@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 app = FastAPI(
     title="Dakar Immo AI - API & Plateforme Web",
-    description="API REST de prédiction des loyers à Dakar, audit d'annonces Multi-LLM, conseil et journalisation MLOps.",
+    description="API REST d'estimation des prix locatifs affichés à Dakar, audit d'annonces Multi-LLM, conseil et journalisation MLOps.",
     version="2.0.0",
 )
 
@@ -98,13 +98,23 @@ def distance_haversine(lat1, lon1, lat2, lon2):
     return round(2 * rayon_terre * asin(sqrt(a)), 2)
 
 
-def _journaliser_prediction(quartier: str, nb_pieces: int, nb_bains: int, is_meuble: int, has_piscine: int, pred_fcfa: int):
+def _journaliser_prediction(
+    quartier: str,
+    nb_pieces: int,
+    nb_bains: int,
+    is_meuble: int,
+    has_piscine: int,
+    pred_fcfa: int,
+):
     db_file = "data/dakar_immo.db" if os.path.exists("data/dakar_immo.db") else "db/dakar_immo.db"
     if os.path.exists(db_file):
         conn = sqlite3.connect(db_file)
         conn.execute(
             """
-            INSERT INTO predictions_logs (timestamp, quartier, nb_pieces, nb_salles_bain, is_meuble, has_piscine, loyer_predit_fcfa, model_version)
+            INSERT INTO predictions_logs (
+                timestamp, quartier, nb_pieces, nb_salles_bain,
+                is_meuble, has_piscine, loyer_predit_fcfa, model_version
+            )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
@@ -134,6 +144,10 @@ def _predire_bien(
     has_securite: int = 0,
     has_groupe: int = 0,
     has_vue_mer: int = 0,
+    has_clim: int = 0,
+    has_cuisine_equipee: int = 0,
+    has_balcon: int = 0,
+    is_agence_pro: int = 0,
     dist_plateau_km: float | None = None,
     dist_vdn_km: float | None = None,
     dist_mer_km: float | None = None,
@@ -152,19 +166,30 @@ def _predire_bien(
     ratio = round(b_safe / p_safe, 2)
     is_villa = 1 if (type_bien == "Villa" or p_safe >= 5) else 0
     is_studio = 1 if (type_bien == "Studio" or p_safe == 1) else 0
-    has_clim = 1 if (is_meuble or has_piscine) else 0
+
+    clim_val = int(bool(has_clim))
+    meuble_val = int(bool(is_meuble))
+    piscine_val = int(bool(has_piscine))
+    parking_val = int(bool(has_parking))
+    ascenseur_val = int(bool(has_ascenseur))
+    securite_val = int(bool(has_securite))
+    groupe_val = int(bool(has_groupe))
+    vue_mer_val = int(bool(has_vue_mer))
+    cuisine_val = int(bool(has_cuisine_equipee))
+    balcon_val = int(bool(has_balcon))
+    agence_val = int(bool(is_agence_pro))
 
     standing_score = (
-        has_piscine * 3.0
-        + has_groupe * 2.5
-        + has_ascenseur * 2.0
-        + has_parking * 1.5
-        + has_vue_mer * 2.0
-        + has_securite * 1.0
-        + is_meuble * 1.5
-        + has_clim * 1.0
+        piscine_val * 3.0
+        + groupe_val * 2.5
+        + ascenseur_val * 2.0
+        + parking_val * 1.5
+        + vue_mer_val * 2.0
+        + securite_val * 1.0
+        + meuble_val * 1.5
+        + clim_val * 1.0
     )
-    piscine_mer_interaction = has_piscine / (d_mer + 0.2)
+    piscine_mer_interaction = piscine_val / (d_mer + 0.2)
     standing_proximite_plateau = standing_score / (d_plat + 1.0)
 
     desc = description_texte.strip() or f"{type_bien} {p_safe} pièces à louer à {q_valide}"
@@ -181,20 +206,20 @@ def _predire_bien(
                 "standing_score": standing_score,
                 "piscine_mer_interaction": piscine_mer_interaction,
                 "standing_proximite_plateau": standing_proximite_plateau,
-                "has_groupe": int(bool(has_groupe)),
-                "has_reserve_eau": 1 if (has_piscine or is_villa) else 0,
+                "has_groupe": groupe_val,
+                "has_reserve_eau": 1 if (piscine_val or is_villa) else 0,
                 "is_studio": is_studio,
                 "is_villa": is_villa,
-                "has_piscine": int(bool(has_piscine)),
-                "has_ascenseur": int(bool(has_ascenseur)),
-                "has_parking": int(bool(has_parking)),
-                "has_securite": int(bool(has_securite)),
-                "has_clim": has_clim,
-                "has_vue_mer": int(bool(has_vue_mer)),
-                "is_meuble": int(bool(is_meuble)),
-                "has_cuisine_equipee": 1 if is_meuble else 0,
-                "has_balcon": 1,
-                "is_agence_pro": 1,
+                "has_piscine": piscine_val,
+                "has_ascenseur": ascenseur_val,
+                "has_parking": parking_val,
+                "has_securite": securite_val,
+                "has_clim": clim_val,
+                "has_vue_mer": vue_mer_val,
+                "is_meuble": meuble_val,
+                "has_cuisine_equipee": cuisine_val,
+                "has_balcon": balcon_val,
+                "is_agence_pro": agence_val,
                 "longueur_description": len(desc),
                 "quartier": q_valide,
                 "description_complete": desc,
@@ -305,6 +330,10 @@ class PropertyInput(BaseModel):
     has_securite: int = 1
     has_groupe: int = 1
     has_vue_mer: int = 0
+    has_clim: int = 0
+    has_cuisine_equipee: int = 0
+    has_balcon: int = 0
+    is_agence_pro: int = 0
 
 
 class ExplainInput(BaseModel):
@@ -357,6 +386,10 @@ def predict_rent(prop: PropertyInput):
         has_securite=prop.has_securite,
         has_groupe=prop.has_groupe,
         has_vue_mer=prop.has_vue_mer,
+        has_clim=prop.has_clim,
+        has_cuisine_equipee=prop.has_cuisine_equipee,
+        has_balcon=prop.has_balcon,
+        is_agence_pro=prop.is_agence_pro,
         dist_plateau_km=prop.dist_plateau_km,
         dist_vdn_km=prop.dist_vdn_km,
         dist_mer_km=prop.dist_mer_km,
@@ -373,7 +406,7 @@ def predict_rent(prop: PropertyInput):
     return {
         "quartier": prop.quartier,
         "loyer_estime_fcfa": pred_fcfa,
-        # Fourchette asymétrique calibrée sur les quantiles empiriques P15 (-24.0%) et P85 (+38.1%) du jeu de test
+        # Fourchette empirique asymétrique calibrée sur les quantiles empiriques P15 (-24,0%) et P85 (+38,1%) du jeu de test
         "fourchette_marche_fcfa": [max(35000, int(pred_fcfa * 0.76)), int(pred_fcfa * 1.38)],
         "quartier_median_fcfa": med_q,
         "quartier_q25_fcfa": q25_q,
